@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Accordion,
   AccordionContent,
@@ -43,8 +43,9 @@ export const Route = createFileRoute("/")({
 
 const CTA_TEXT = "QUERO RECUPERAR MEU TEMPO";
 const CTA_TEXT_LONG = "QUERO RECUPERAR MEU TEMPO AGORA";
-// Página de compra (Pix e cartão, Mercado Pago). Todos os botões de compra levam para cá.
-const COMPRAR_URL = "https://recupere10h-platform.vercel.app/comprar";
+// Compra (Pix e cartão, Mercado Pago): o formulário fica na seção de preço (#oferta).
+const COMPRA_API = "https://vmjtujaamlwfngxpzkjs.supabase.co/functions/v1/mp-comprar";
+const APP_URL = "https://recupere10h-platform.vercel.app";
 
 function CTAButton({
   children,
@@ -56,7 +57,7 @@ function CTAButton({
   const base =
     "inline-flex items-center justify-center gap-2 rounded-full px-7 py-4 font-bold text-base md:text-lg transition-all duration-250 hover:-translate-y-0.5 hover:scale-[1.02] active:translate-y-0 active:scale-[0.99] btn-cta";
   return (
-    <a href={COMPRAR_URL} className={`${base} ${className}`}>
+    <a href="#oferta" className={`${base} ${className}`}>
       {children}
       <ArrowRight className="h-5 w-5" strokeWidth={2.5} />
     </a>
@@ -95,7 +96,7 @@ function Header() {
           Recupere 10h
         </a>
         <a
-          href={COMPRAR_URL}
+          href="#oferta"
           className="hidden rounded-full bg-cta px-5 py-2.5 text-sm font-semibold text-cta-foreground transition-transform hover:scale-105 md:inline-flex"
         >
           Garantir minha vaga
@@ -593,6 +594,249 @@ function BonusSection() {
   );
 }
 
+type Compra = {
+  id: string;
+  status: string;
+  forma: string;
+  email: string;
+  pix_qr?: string | null;
+  pix_qr_base64?: string | null;
+  pix_expira_em?: string | null;
+};
+
+const ERROS_COMPRA: Record<string, string> = {
+  nome_invalido: "Digite seu nome completo.",
+  email_invalido: "Digite um e-mail válido.",
+  whatsapp_invalido: "Digite seu WhatsApp com DDD. Exemplo: (61) 99999-9999.",
+  falha_pix: "Não foi possível gerar o Pix agora. Tente novamente em instantes.",
+  falha_cartao: "Não foi possível abrir o pagamento por cartão agora. Tente novamente em instantes.",
+};
+
+const STATUS_FINAIS = ["approved", "rejected", "cancelled", "refunded", "charged_back", "valor_divergente"];
+
+async function chamarCompra(corpo: Record<string, unknown>) {
+  try {
+    const r = await fetch(COMPRA_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corpo),
+    });
+    const dados = (await r.json().catch(() => ({}))) as any;
+    return { ok: r.ok, dados };
+  } catch {
+    return { ok: false, dados: {} as any };
+  }
+}
+
+function CheckoutForm() {
+  const [nome, setNome] = useState("");
+  const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [forma, setForma] = useState<"pix" | "cartao">("pix");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [compra, setCompra] = useState<Compra | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  const [gerando, setGerando] = useState(false);
+
+  const compraId = compra?.id;
+  const status = compra?.status;
+
+  // acompanha o pagamento (Pix) até confirmar
+  useEffect(() => {
+    if (!compraId || (status && STATUS_FINAIS.includes(status))) return;
+    let ativo = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const ver = async () => {
+      const { ok, dados } = await chamarCompra({ acao: "status", id: compraId });
+      if (!ativo) return;
+      if (ok && dados.id) setCompra(dados);
+      timer = setTimeout(ver, 4000);
+    };
+    timer = setTimeout(ver, 4000);
+    return () => {
+      ativo = false;
+      clearTimeout(timer);
+    };
+  }, [compraId, status]);
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    setEnviando(true);
+    setErro("");
+    const { ok, dados } = await chamarCompra({ acao: "criar", nome, email, whatsapp, forma });
+    if (!ok || !dados.id) {
+      setErro(ERROS_COMPRA[dados.erro] || "Não foi possível iniciar o pagamento. Tente novamente.");
+      setEnviando(false);
+      return;
+    }
+    if (dados.url) {
+      // cartão: segue para a página segura do Mercado Pago
+      window.location.href = dados.url;
+      return;
+    }
+    const st = await chamarCompra({ acao: "status", id: dados.id });
+    if (st.ok && st.dados.id) setCompra(st.dados);
+    else setErro("Não foi possível mostrar o Pix agora. Tente novamente.");
+    setEnviando(false);
+  }
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(compra?.pix_qr || "");
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2500);
+    } catch {
+      setErro("Não foi possível copiar. Selecione o código e copie manualmente.");
+    }
+  }
+
+  async function novoPix() {
+    if (!compraId) return;
+    setGerando(true);
+    const { ok, dados } = await chamarCompra({ acao: "novopix", id: compraId });
+    if (ok && dados.id) setCompra(dados);
+    else setErro("Não foi possível gerar um novo Pix agora.");
+    setGerando(false);
+  }
+
+  const campo =
+    "w-full rounded-lg border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-cta focus:outline-none";
+  const base =
+    "inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 font-bold text-sm md:text-base transition-all duration-250 hover:-translate-y-0.5 active:translate-y-0 btn-cta disabled:opacity-60";
+
+  // pagamento aprovado
+  if (compra && compra.status === "approved") {
+    return (
+      <div className="mt-6 text-center">
+        <CheckCircle2 className="mx-auto h-10 w-10 text-cta" />
+        <p className="mt-3 text-lg font-bold">Pagamento confirmado!</p>
+        <p className="mt-2 text-sm text-white/75">
+          Seu acesso está liberado. Entre com o Google usando o e-mail{" "}
+          <strong className="text-white">{compra.email}</strong>.
+        </p>
+        <a href={APP_URL} className={`${base} mt-5`}>
+          Entrar no guia <ArrowRight className="h-5 w-5" strokeWidth={2.5} />
+        </a>
+      </div>
+    );
+  }
+
+  // pagamento recusado ou cancelado
+  if (compra && STATUS_FINAIS.includes(compra.status)) {
+    return (
+      <div className="mt-6 text-center">
+        <p className="text-base font-bold">Pagamento não concluído</p>
+        <p className="mt-2 text-sm text-white/75">Não identificamos um pagamento aprovado. Você pode tentar de novo.</p>
+        <button type="button" className={`${base} mt-5`} onClick={() => setCompra(null)}>
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
+
+  // Pix gerado: QR Code e copia e cola na própria página
+  if (compra && compra.forma === "pix" && compra.pix_qr) {
+    const expirou = compra.pix_expira_em ? new Date(compra.pix_expira_em) < new Date() : false;
+    return (
+      <div className="mt-6 text-center">
+        <p className="text-base font-bold">Pague com Pix</p>
+        <p className="mt-1 text-xs text-white/70">Escaneie o QR Code no app do seu banco ou use o copia e cola.</p>
+        {compra.pix_qr_base64 && (
+          <img
+            alt="QR Code do Pix"
+            src={`data:image/png;base64,${compra.pix_qr_base64}`}
+            className="mx-auto mt-4 h-48 w-48 rounded-xl bg-white p-2"
+          />
+        )}
+        <textarea
+          readOnly
+          rows={3}
+          value={compra.pix_qr}
+          onFocus={(e) => e.currentTarget.select()}
+          className={`${campo} mt-4 resize-none text-xs`}
+        />
+        <button type="button" className={`${base} mt-3`} onClick={copiar}>
+          {copiado ? "Código copiado!" : "Copiar código Pix"}
+        </button>
+        {expirou && (
+          <button type="button" className={`${base} mt-3`} onClick={novoPix} disabled={gerando}>
+            {gerando ? "Gerando..." : "Este Pix venceu: gerar um novo"}
+          </button>
+        )}
+        <p className="mt-4 text-xs text-white/60">
+          Esta página confirma sozinha assim que o pagamento cair. Não precisa recarregar.
+        </p>
+        {erro && <p className="mt-3 text-xs text-amber-300">{erro}</p>}
+        <button
+          type="button"
+          className="mt-4 text-xs text-white/60 underline"
+          onClick={() => setCompra(null)}
+        >
+          Voltar e escolher outra forma de pagamento
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={enviar} className="mt-6 space-y-3 text-left">
+      <input
+        className={campo}
+        required
+        autoComplete="name"
+        placeholder="Seu nome completo"
+        value={nome}
+        onChange={(e) => setNome(e.target.value)}
+      />
+      <input
+        className={campo}
+        type="email"
+        required
+        autoComplete="email"
+        placeholder="Seu e-mail (use o do Google)"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <input
+        className={campo}
+        type="tel"
+        required
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder="Seu WhatsApp com DDD"
+        value={whatsapp}
+        onChange={(e) => setWhatsapp(e.target.value)}
+      />
+      <p className="text-xs text-white/60">
+        O acesso é liberado para este e-mail. Para entrar no guia você usa a conta Google dele.
+      </p>
+
+      <div className="grid grid-cols-2 gap-2">
+        {(["pix", "cartao"] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setForma(f)}
+            className={`rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors ${
+              forma === f ? "border-cta bg-cta/15 text-white" : "border-white/15 text-white/70"
+            }`}
+          >
+            {f === "pix" ? "Pix" : "Cartão"}
+          </button>
+        ))}
+      </div>
+
+      {erro && <p className="text-xs text-amber-300">{erro}</p>}
+
+      <button type="submit" className={base} disabled={enviando}>
+        {enviando ? "Aguarde..." : forma === "pix" ? "Gerar Pix" : "Ir para o pagamento com cartão"}
+        {!enviando && <ArrowRight className="h-5 w-5" strokeWidth={2.5} />}
+      </button>
+    </form>
+  );
+}
+
 function Offer() {
   return (
     <section id="oferta" className="py-24">
@@ -602,7 +846,7 @@ function Offer() {
             className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-cta/25 blur-3xl"
             aria-hidden
           />
-          <div className="relative grid gap-10 md:grid-cols-[1fr_auto] md:items-center">
+          <div className="relative grid gap-10 md:grid-cols-[1fr_380px] md:items-center">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80">
                 <ShieldCheck className="h-3.5 w-3.5" /> Pagamento único · Acesso imediato
@@ -639,9 +883,7 @@ function Offer() {
               <p className="mt-2 text-xs font-semibold text-cta">
                 🔥 Restam poucas vagas das 100 com esse valor
               </p>
-              <div className="mt-6">
-                <CTAButton className="w-full justify-center">QUERO RECUPERAR MEU TEMPO + BÔNUS</CTAButton>
-              </div>
+              <CheckoutForm />
               <p className="mt-4 text-xs text-white/60">
                 Compra 100% segura · Sem mensalidade
               </p>
