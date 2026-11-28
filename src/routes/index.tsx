@@ -43,6 +43,8 @@ export const Route = createFileRoute("/")({
 
 const CTA_TEXT = "QUERO RECUPERAR MEU TEMPO";
 const CTA_TEXT_LONG = "QUERO RECUPERAR MEU TEMPO AGORA";
+// Página de compra (Pix e cartão, Mercado Pago). Todos os botões de compra levam para cá.
+const COMPRAR_URL = "https://recupere10h-platform.vercel.app/comprar";
 
 function CTAButton({
   children,
@@ -54,7 +56,7 @@ function CTAButton({
   const base =
     "inline-flex items-center justify-center gap-2 rounded-full px-7 py-4 font-bold text-base md:text-lg transition-all duration-250 hover:-translate-y-0.5 hover:scale-[1.02] active:translate-y-0 active:scale-[0.99] btn-cta";
   return (
-    <a href="#oferta" className={`${base} ${className}`}>
+    <a href={COMPRAR_URL} className={`${base} ${className}`}>
       {children}
       <ArrowRight className="h-5 w-5" strokeWidth={2.5} />
     </a>
@@ -93,7 +95,7 @@ function Header() {
           Recupere 10h
         </a>
         <a
-          href="#oferta"
+          href={COMPRAR_URL}
           className="hidden rounded-full bg-cta px-5 py-2.5 text-sm font-semibold text-cta-foreground transition-transform hover:scale-105 md:inline-flex"
         >
           Garantir minha vaga
