@@ -579,7 +579,7 @@ function BonusSection() {
           </p>
           <p className="mt-2 text-xl font-bold text-white md:text-2xl">
             Você leva o guia completo + todos os bônus por apenas{" "}
-            <span className="text-cta">R$ 67</span>
+            <span className="text-cta">R$ 47</span>
           </p>
           <p className="mt-3 text-sm font-semibold text-cta">
             🔥 Bônus exclusivos para as 100 primeiras aquisições
@@ -877,7 +877,7 @@ function Offer() {
               </p>
               <p className="mt-1 text-sm font-medium text-white/80">Por apenas</p>
               <p className="mt-1 font-display text-6xl font-extrabold tracking-tight text-cta">
-                R$ 67
+                R$ 47
               </p>
               <p className="mt-1 text-xs text-white/60">pagamento único</p>
               <p className="mt-2 text-xs font-semibold text-cta">
