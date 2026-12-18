@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import heroBg from "@/assets/hero-bg.jpg";
+import { trackPixel } from "../lib/meta-pixel";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
@@ -642,6 +643,13 @@ function CheckoutForm() {
   const compraId = compra?.id;
   const status = compra?.status;
 
+  // Meta Pixel: compra aprovada (uma única vez por compra)
+  useEffect(() => {
+    if (status === "approved" && compraId) {
+      trackPixel("Purchase", { value: 47, currency: "BRL" }, `purchase-${compraId}`);
+    }
+  }, [status, compraId]);
+
   // acompanha o pagamento (Pix) até confirmar
   useEffect(() => {
     if (!compraId || (status && STATUS_FINAIS.includes(status))) return;
@@ -670,6 +678,8 @@ function CheckoutForm() {
       setEnviando(false);
       return;
     }
+    trackPixel("Lead", {}, `lead-${dados.id}`);
+    trackPixel("InitiateCheckout", { value: 47, currency: "BRL", content_name: forma }, `checkout-${dados.id}`);
     if (dados.url) {
       // cartão: segue para a página segura do Mercado Pago
       window.location.href = dados.url;
