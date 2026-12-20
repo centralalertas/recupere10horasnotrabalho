@@ -24,3 +24,14 @@ export function trackPixel(event: string, data?: EventData, eventID?: string) {
     /* rastreamento nunca deve afetar a compra */
   }
 }
+
+// Evento personalizado (só para medir o funil, não afeta a página).
+export function trackPixelCustom(event: string, data?: EventData) {
+  try {
+    const fbq = (window as any).fbq;
+    if (typeof fbq !== "function") return;
+    fbq("trackCustom", event, data || {});
+  } catch {
+    /* rastreamento nunca deve afetar a compra */
+  }
+}

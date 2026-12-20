@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 
 import heroBg from "@/assets/hero-bg.jpg";
-import { trackPixel } from "../lib/meta-pixel";
+import { trackPixel, trackPixelCustom } from "../lib/meta-pixel";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
@@ -642,6 +642,14 @@ function CheckoutForm() {
 
   const compraId = compra?.id;
   const status = compra?.status;
+  const [iniciou, setIniciou] = useState(false);
+
+  // Meta Pixel (medição): pessoa começou a preencher o formulário (uma vez)
+  function aoComecarPreencher() {
+    if (iniciou) return;
+    setIniciou(true);
+    trackPixelCustom("ComecouPreencher");
+  }
 
   // Meta Pixel: compra aprovada (uma única vez por compra)
   useEffect(() => {
@@ -790,7 +798,7 @@ function CheckoutForm() {
   }
 
   return (
-    <form onSubmit={enviar} className="mt-6 space-y-3 text-left">
+    <form onSubmit={enviar} onFocusCapture={aoComecarPreencher} className="mt-6 space-y-3 text-left">
       <input
         className={campo}
         required
@@ -848,6 +856,24 @@ function CheckoutForm() {
 }
 
 function Offer() {
+  // Meta Pixel (medição): a pessoa chegou até a oferta (uma vez)
+  useEffect(() => {
+    const el = document.getElementById("oferta");
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) {
+          trackPixel("ViewContent", { value: 47, currency: "BRL", content_name: "Oferta" });
+          trackPixelCustom("VeioAteOferta");
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <section id="oferta" className="py-24">
       <div className="mx-auto max-w-4xl px-5">
